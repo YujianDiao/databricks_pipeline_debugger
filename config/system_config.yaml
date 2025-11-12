@@ -27,6 +27,168 @@ orchestration:
   workflow_timeout_minutes: ${WORKFLOW_TIMEOUT_MINUTES:-60}
   stage_timeout_minutes: ${AGENT_TIMEOUT_MINUTES:-30}
 
+  # Decision-based agent selection
+  intelligent_routing:
+    enabled: ${ENABLE_INTELLIGENT_ROUTING:-true}
+    decision_agent:
+      llm_model: ${OPENAI_MODEL:-gpt-4-turbo}
+      temperature: 0.1  # Low temperature for consistent decisions
+      max_tokens: 1000
+      timeout_seconds: 60
+
+# ===================================
+# Workflow Requirements Configuration
+# ===================================
+# Defines which agents should be used for different types of requests
+# The decision agent will use this configuration along with LLM reasoning
+# to determine the optimal agent execution plan
+workflow_requirements:
+  # Standard workflow types with predefined agent sequences
+  templates:
+    # Full pipeline debugging with auto-fix
+    pipeline_debug_with_fix:
+      description: "Complete pipeline debugging workflow with automatic fix generation"
+      required_agents:
+        - context_analyzer
+        - pipeline_debugger
+        - solution_generator
+        - code_reviewer
+        - documentation_generator
+      conditions:
+        - "Pipeline failure detected in logs"
+        - "Root cause can be identified"
+        - "Auto-fix is requested or enabled"
+
+    # Analysis-only workflow (no code changes)
+    analysis_only:
+      description: "Analyze pipeline and provide insights without generating fixes"
+      required_agents:
+        - context_analyzer
+        - pipeline_debugger
+        - documentation_generator
+      conditions:
+        - "Investigation or analysis is requested"
+        - "No code fix needed"
+        - "Documentation of findings is sufficient"
+
+    # Code review for existing MR/PR
+    code_review_only:
+      description: "Review existing merge request or code changes"
+      required_agents:
+        - code_reviewer
+        - documentation_generator
+      conditions:
+        - "Merge request or PR exists"
+        - "Code review is explicitly requested"
+        - "No new code generation needed"
+
+    # Quick diagnostic (minimal workflow)
+    quick_diagnostic:
+      description: "Fast diagnostic with context analysis only"
+      required_agents:
+        - context_analyzer
+        - documentation_generator
+      conditions:
+        - "Quick diagnosis requested"
+        - "No deep pipeline analysis needed"
+        - "High-level overview sufficient"
+
+    # Solution generation from existing analysis
+    generate_fix_only:
+      description: "Generate and review a fix from existing analysis"
+      required_agents:
+        - solution_generator
+        - code_reviewer
+        - documentation_generator
+      conditions:
+        - "Root cause already known"
+        - "Previous analysis exists"
+        - "Only fix generation needed"
+
+    # Re-analysis without solution generation
+    re_analyze_pipeline:
+      description: "Re-run pipeline analysis with updated information"
+      required_agents:
+        - context_analyzer
+        - pipeline_debugger
+        - documentation_generator
+      conditions:
+        - "Previous analysis outdated"
+        - "New logs or metrics available"
+        - "Solution not needed yet"
+
+  # Decision criteria for the LLM-based decision agent
+  decision_criteria:
+    # Factors the decision agent should consider
+    context_analysis:
+      - "Ticket type (Bug, Task, Story, etc.)"
+      - "Ticket description and keywords"
+      - "Presence of pipeline/job ID"
+      - "Error logs availability"
+      - "Linked merge requests or branches"
+      - "Ticket labels and priority"
+      - "Engineer's request in comments"
+
+    resource_optimization:
+      - "Skip agents if prerequisites not met"
+      - "Skip solution_generator if fix already exists"
+      - "Skip pipeline_debugger if no pipeline ID available"
+      - "Skip code_reviewer if no code to review"
+      - "Skip documentation if no actionable output"
+
+    conditional_execution:
+      # Define when to skip certain agents
+      skip_pipeline_debugger_if:
+        - "No pipeline/job ID found in ticket"
+        - "Issue is not pipeline-related"
+        - "Ticket explicitly requests code review only"
+
+      skip_solution_generator_if:
+        - "Analysis-only mode requested"
+        - "Root cause cannot be determined"
+        - "Merge request already exists with proposed fix"
+
+      skip_code_reviewer_if:
+        - "No code changes generated"
+        - "No merge request to review"
+        - "Code review explicitly not requested"
+
+      skip_documentation_if:
+        - "No significant findings to document"
+        - "All agents failed or returned no results"
+
+  # Custom workflow definitions for specific scenarios
+  custom_workflows:
+    # Users can define custom workflows as needed
+    memory_leak_investigation:
+      description: "Specialized workflow for memory leak debugging"
+      required_agents:
+        - context_analyzer
+        - pipeline_debugger  # Will focus on memory metrics
+        - solution_generator
+        - documentation_generator
+      agent_configs:
+        pipeline_debugger:
+          focus_areas: ["memory_usage", "heap_analysis", "gc_logs"]
+      conditions:
+        - "Ticket mentions 'memory leak' or 'OOM'"
+
+    performance_optimization:
+      description: "Performance analysis and optimization workflow"
+      required_agents:
+        - context_analyzer
+        - pipeline_debugger
+        - solution_generator
+        - code_reviewer
+      agent_configs:
+        pipeline_debugger:
+          focus_areas: ["execution_time", "query_performance", "resource_utilization"]
+        code_reviewer:
+          review_focus: ["performance", "query_optimization"]
+      conditions:
+        - "Performance issue indicated in ticket"
+        - "Slow pipeline or job execution"
+
 # ===================================
 # Monitored Engineers
 # ===================================

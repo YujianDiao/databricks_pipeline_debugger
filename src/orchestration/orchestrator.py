@@ -12,6 +12,7 @@ from src.agents.pipeline_debugger import PipelineDebuggerAgent
 from src.agents.solution_generator import SolutionGeneratorAgent
 from src.agents.code_reviewer import CodeReviewAgent
 from src.agents.documentation_generator import DocumentationGeneratorAgent
+from src.agents.decision_agent import DecisionAgent
 
 from src.integrations.jira_client import JiraClient
 from src.integrations.gitlab_client import GitLabClient
@@ -87,6 +88,11 @@ class AgentOrchestrator:
         """
         self.config = config or {}
 
+        # Check if intelligent routing is enabled
+        orchestration_config = self.config.get("orchestration", {})
+        intelligent_routing = orchestration_config.get("intelligent_routing", {})
+        self.use_intelligent_routing = intelligent_routing.get("enabled", True)
+
         # Initialize clients
         logger.info("Initializing clients...")
         self.jira_client = JiraClient()
@@ -124,11 +130,29 @@ class AgentOrchestrator:
             )
         }
 
+        # Initialize Decision Agent if intelligent routing is enabled
+        if self.use_intelligent_routing:
+            logger.info("Initializing Decision Agent for intelligent routing...")
+            decision_agent_config = intelligent_routing.get("decision_agent", {})
+            decision_agent_config["workflow_requirements"] = self.config.get("workflow_requirements", {})
+
+            self.decision_agent = DecisionAgent(
+                llm_client=self.llm_client,
+                config=decision_agent_config
+            )
+            logger.info("Decision Agent initialized - intelligent routing enabled")
+        else:
+            self.decision_agent = None
+            logger.info("Intelligent routing disabled - using fixed agent sequence")
+
         logger.info("Orchestrator initialized successfully")
 
     def run_pipeline(self, ticket_id: str) -> Dict[str, Any]:
         """
-        Execute the complete debugging pipeline for a ticket.
+        Execute the debugging pipeline for a ticket using intelligent routing.
+
+        If intelligent routing is enabled, the Decision Agent will determine
+        which agents to run. Otherwise, all agents run in fixed sequence.
 
         Args:
             ticket_id: Jira ticket ID
@@ -141,9 +165,11 @@ class AgentOrchestrator:
         workflow.status = "IN_PROGRESS"
 
         logger.info(f"Starting workflow {workflow.workflow_id} for ticket {ticket_id}")
+        logger.info(f"Intelligent routing: {'ENABLED' if self.use_intelligent_routing else 'DISABLED'}")
 
         try:
-            # Stage 1: Context Analysis
+            # Stage 1: Always run Context Analysis first
+            # This provides the information needed for routing decisions
             context_result = self._execute_stage(
                 workflow=workflow,
                 stage_name="CONTEXT_ANALYSIS",
@@ -155,63 +181,18 @@ class AgentOrchestrator:
             workflow.context_data["context_analysis"] = context_result
             workflow.context_data["ticket_summary"] = context_result.get("ticket_summary", {})
 
-            # Stage 2: Pipeline Debugging
-            debug_result = self._execute_stage(
-                workflow=workflow,
-                stage_name="PIPELINE_DEBUG",
-                agent=self.agents["pipeline_debugger"],
-                input_data={
-                    **context_result,
-                    "ticket_summary": workflow.context_data["ticket_summary"]
-                }
-            )
+            # Determine which agents to execute
+            if self.use_intelligent_routing and self.decision_agent:
+                # Use Decision Agent to select workflow
+                agents_to_execute = self._get_intelligent_execution_plan(workflow, context_result)
+            else:
+                # Use fixed sequence (all agents)
+                agents_to_execute = self._get_fixed_execution_plan()
 
-            workflow.context_data["pipeline_debug"] = debug_result
+            logger.info(f"Execution plan: {[a['agent'] for a in agents_to_execute]}")
 
-            # Stage 3: Solution Generation
-            solution_result = self._execute_stage(
-                workflow=workflow,
-                stage_name="SOLUTION_GENERATION",
-                agent=self.agents["solution_generator"],
-                input_data={
-                    **debug_result,
-                    "ticket_summary": workflow.context_data["ticket_summary"]
-                }
-            )
-
-            workflow.context_data["solution"] = solution_result
-
-            # Stage 4: Code Review
-            review_result = self._execute_stage(
-                workflow=workflow,
-                stage_name="CODE_REVIEW",
-                agent=self.agents["code_reviewer"],
-                input_data={
-                    **solution_result,
-                    "root_cause_analysis": debug_result.get("root_cause_analysis", {})
-                }
-            )
-
-            workflow.context_data["code_review"] = review_result
-
-            # Stage 5: Documentation
-            doc_result = self._execute_stage(
-                workflow=workflow,
-                stage_name="DOCUMENTATION",
-                agent=self.agents["documentation_generator"],
-                input_data={
-                    "ticket_summary": workflow.context_data["ticket_summary"],
-                    "llm_analysis": context_result.get("llm_analysis", {}),
-                    "pipeline_info": debug_result.get("pipeline_info", {}),
-                    "root_cause_analysis": debug_result.get("root_cause_analysis", {}),
-                    "solution_summary": solution_result.get("solution_summary", {}),
-                    "gitlab_details": solution_result.get("gitlab_details", {}),
-                    "approval_decision": review_result.get("approval_decision", {}),
-                    "decision_support": review_result.get("approval_decision", {})
-                }
-            )
-
-            workflow.context_data["documentation"] = doc_result
+            # Execute selected agents dynamically
+            self._execute_dynamic_workflow(workflow, agents_to_execute, context_result)
 
             # Mark workflow as complete
             workflow.status = "COMPLETED"
@@ -233,6 +214,188 @@ class AgentOrchestrator:
                 "workflow": workflow.to_dict(),
                 "error": str(e)
             }
+
+    def _get_intelligent_execution_plan(
+        self,
+        workflow: WorkflowState,
+        context_result: Dict[str, Any]
+    ) -> list:
+        """
+        Use Decision Agent to determine which agents to execute.
+
+        Args:
+            workflow: Workflow state
+            context_result: Results from context analyzer
+
+        Returns:
+            List of agent execution steps
+        """
+        logger.info("Using Decision Agent to determine execution plan...")
+
+        ticket_summary = context_result.get("ticket_summary", {})
+
+        # Prepare decision input
+        decision_input = {
+            "ticket_summary": ticket_summary,
+            "has_pipeline_id": bool(ticket_summary.get("pipeline_id")),
+            "has_merge_request": bool(ticket_summary.get("merge_request_url")),
+            "error_logs_available": bool(ticket_summary.get("pipeline_id")),
+            "explicit_request": ticket_summary.get("description", "")
+        }
+
+        # Get decision from Decision Agent
+        decision_result = self.decision_agent.safe_execute(decision_input)
+
+        # Store decision in workflow
+        workflow.context_data["routing_decision"] = decision_result
+
+        logger.info(f"Selected workflow: {decision_result.get('selected_workflow')}")
+        logger.info(f"Rationale: {decision_result.get('rationale')}")
+
+        # Convert agent names to execution plan
+        execution_plan = []
+        agents_list = decision_result.get("agents_to_execute", [])
+
+        # Remove context_analyzer if present (already executed)
+        if "context_analyzer" in agents_list:
+            agents_list.remove("context_analyzer")
+
+        for agent_name in agents_list:
+            execution_plan.append({
+                "agent": agent_name,
+                "stage_name": self._get_stage_name(agent_name),
+                "purpose": decision_result.get("execution_plan", [{}])[0].get("purpose", "")
+            })
+
+        return execution_plan
+
+    def _get_fixed_execution_plan(self) -> list:
+        """
+        Get fixed execution plan (all agents in sequence).
+
+        Returns:
+            List of all agent execution steps
+        """
+        logger.info("Using fixed execution plan (all agents)")
+
+        return [
+            {"agent": "pipeline_debugger", "stage_name": "PIPELINE_DEBUG", "purpose": "Debug pipeline"},
+            {"agent": "solution_generator", "stage_name": "SOLUTION_GENERATION", "purpose": "Generate solution"},
+            {"agent": "code_reviewer", "stage_name": "CODE_REVIEW", "purpose": "Review code"},
+            {"agent": "documentation_generator", "stage_name": "DOCUMENTATION", "purpose": "Generate documentation"}
+        ]
+
+    def _get_stage_name(self, agent_name: str) -> str:
+        """Map agent name to stage name."""
+        stage_map = {
+            "context_analyzer": "CONTEXT_ANALYSIS",
+            "pipeline_debugger": "PIPELINE_DEBUG",
+            "solution_generator": "SOLUTION_GENERATION",
+            "code_reviewer": "CODE_REVIEW",
+            "documentation_generator": "DOCUMENTATION"
+        }
+        return stage_map.get(agent_name, agent_name.upper())
+
+    def _execute_dynamic_workflow(
+        self,
+        workflow: WorkflowState,
+        execution_plan: list,
+        context_result: Dict[str, Any]
+    ):
+        """
+        Execute workflow dynamically based on execution plan.
+
+        Args:
+            workflow: Workflow state
+            execution_plan: List of agents to execute
+            context_result: Initial context from context analyzer
+        """
+        # Build cumulative context for each agent
+        cumulative_data = {
+            **context_result,
+            "ticket_summary": workflow.context_data["ticket_summary"]
+        }
+
+        for step in execution_plan:
+            agent_name = step["agent"]
+            stage_name = step["stage_name"]
+
+            logger.info(f"Executing dynamic stage: {stage_name} ({agent_name})")
+
+            # Prepare input based on agent type
+            input_data = self._prepare_agent_input(
+                agent_name,
+                cumulative_data,
+                workflow
+            )
+
+            # Execute agent
+            result = self._execute_stage(
+                workflow=workflow,
+                stage_name=stage_name,
+                agent=self.agents[agent_name],
+                input_data=input_data
+            )
+
+            # Store result in workflow context
+            workflow.context_data[agent_name] = result
+
+            # Update cumulative data for next agent
+            cumulative_data.update(result)
+
+    def _prepare_agent_input(
+        self,
+        agent_name: str,
+        cumulative_data: Dict[str, Any],
+        workflow: WorkflowState
+    ) -> Dict[str, Any]:
+        """
+        Prepare input data for specific agent.
+
+        Args:
+            agent_name: Name of the agent
+            cumulative_data: Cumulative results from previous agents
+            workflow: Workflow state
+
+        Returns:
+            Input dictionary for the agent
+        """
+        # Base input from cumulative data
+        input_data = {**cumulative_data}
+
+        # Agent-specific input preparation
+        if agent_name == "pipeline_debugger":
+            input_data["ticket_summary"] = workflow.context_data["ticket_summary"]
+
+        elif agent_name == "solution_generator":
+            debug_result = workflow.context_data.get("pipeline_debugger", {})
+            input_data.update(debug_result)
+            input_data["ticket_summary"] = workflow.context_data["ticket_summary"]
+
+        elif agent_name == "code_reviewer":
+            solution_result = workflow.context_data.get("solution_generator", {})
+            debug_result = workflow.context_data.get("pipeline_debugger", {})
+            input_data.update(solution_result)
+            input_data["root_cause_analysis"] = debug_result.get("root_cause_analysis", {})
+
+        elif agent_name == "documentation_generator":
+            context_result = workflow.context_data.get("context_analysis", {})
+            debug_result = workflow.context_data.get("pipeline_debugger", {})
+            solution_result = workflow.context_data.get("solution_generator", {})
+            review_result = workflow.context_data.get("code_reviewer", {})
+
+            input_data = {
+                "ticket_summary": workflow.context_data["ticket_summary"],
+                "llm_analysis": context_result.get("llm_analysis", {}),
+                "pipeline_info": debug_result.get("pipeline_info", {}),
+                "root_cause_analysis": debug_result.get("root_cause_analysis", {}),
+                "solution_summary": solution_result.get("solution_summary", {}),
+                "gitlab_details": solution_result.get("gitlab_details", {}),
+                "approval_decision": review_result.get("approval_decision", {}),
+                "decision_support": review_result.get("approval_decision", {})
+            }
+
+        return input_data
 
     def _execute_stage(
         self,
