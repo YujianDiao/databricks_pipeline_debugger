@@ -139,12 +139,13 @@ This system monitors Jira tickets for pipeline bugs, leverages multiple speciali
 | **Language** | Python 3.11+ | Core implementation |
 | **LLM Framework** | LangChain | Agent orchestration |
 | **LLM Providers** | OpenAI GPT-4, Anthropic Claude | AI reasoning |
-| **Database** | PostgreSQL | Workflow state management |
-| **Message Queue** | Redis | Async task processing |
-| **Orchestration** | Kubernetes | Container management |
-| **Monitoring** | Prometheus + Grafana | Metrics and alerts |
+| **Database** | PostgreSQL (local) / Delta Lake (Databricks) | Workflow state management |
+| **Cache** | Redis | Caching and rate limiting |
+| **Local Dev** | Docker Compose | Local development environment |
+| **Production** | Databricks Workflows | Production orchestration |
+| **Testing** | Apache Spark (local) | Simulate Databricks pipelines |
+| **Monitoring** | Prometheus + Grafana (optional) | Metrics and alerts |
 | **Logging** | Structlog | Structured logging |
-| **Testing** | Pytest | Unit and integration tests |
 
 ## Project Structure
 
@@ -233,16 +234,15 @@ databricks_pipeline_debugger/
 ### Prerequisites
 
 - Python 3.11+
-- PostgreSQL 14+
-- Redis 7+
+- Docker Desktop (for local development)
 - Access to:
   - Jira instance with API token
   - Confluence with API token
-  - Databricks workspace with token
+  - Databricks workspace (Community Edition works for PoC)
   - GitLab instance with token
   - OpenAI API key or Anthropic API key
 
-### Installation
+### Local Development Setup
 
 1. **Clone the repository**
    ```bash
@@ -250,53 +250,60 @@ databricks_pipeline_debugger/
    cd databricks_pipeline_debugger
    ```
 
-2. **Install dependencies**
+2. **Start local services (PostgreSQL, Redis, Spark)**
    ```bash
+   docker-compose up -d
+   ```
+
+3. **Install Python dependencies**
+   ```bash
+   python -m venv venv
+   source venv/bin/activate  # On Windows: venv\Scripts\activate
    pip install -r requirements.txt
    ```
 
-3. **Configure environment variables**
+4. **Configure environment variables**
    ```bash
    cp .env.example .env
-   # Edit .env with your credentials
-   ```
-
-4. **Configure system settings**
-   ```bash
-   # Edit config/system_config.yaml
-   # Set monitored engineers, polling interval, etc.
+   # Edit .env with your API credentials
+   nano .env
    ```
 
 5. **Initialize database**
    ```bash
-   python -m src.utils.db_init
+   python scripts/init_db.py
    ```
 
-6. **Run the system**
+6. **Run the agent system**
    ```bash
    python -m src.main
    ```
 
-### Docker Deployment
+7. **Access UIs**
+   - Spark Master: http://localhost:8080
+   - Database Admin: http://localhost:8082
+   - Prometheus: http://localhost:9090
+   - Grafana: http://localhost:3000
+
+### Databricks Deployment (Production)
+
+For production deployment to Databricks:
 
 ```bash
-# Build image
-docker build -t pipeline-debugger:latest -f docker/Dockerfile .
+# See detailed guide
+cat docs/DATABRICKS_DEPLOYMENT.md
 
-# Run with Docker Compose
-docker-compose -f docker/docker-compose.yaml up -d
+# Quick steps:
+# 1. Upload code to Databricks workspace
+# 2. Configure secrets for API tokens
+# 3. Create Delta tables for state storage
+# 4. Create Databricks workflows (scheduled jobs)
+# 5. Monitor execution through Databricks UI
 ```
 
-### Kubernetes Deployment
-
-```bash
-# Create secrets
-kubectl create secret generic pipeline-debugger-secrets \
-  --from-env-file=.env
-
-# Deploy
-kubectl apply -f k8s/
-```
+**Deployment Options**:
+- **PoC**: Databricks Community Edition (Free)
+- **Production**: Databricks Standard/Premium (~$25-30/month)
 
 ## Configuration
 
