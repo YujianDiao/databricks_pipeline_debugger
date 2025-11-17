@@ -39,17 +39,26 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+# Create user-configurable widgets
+dbutils.widgets.text("solutions_path", "/dbfs/pipeline_debugger/solutions", "Solutions Folder Path")
+dbutils.widgets.text("config_path", "/Workspace/path/to/databricks_pipeline_debugger/config/pipelines_config.yaml", "Config File Path")
+dbutils.widgets.text("src_path", "/Workspace/path/to/databricks_pipeline_debugger/src", "Source Code Path")
+
+# Get widget values
+solutions_path = dbutils.widgets.get("solutions_path")
+config_path = dbutils.widgets.get("config_path")
+src_path = dbutils.widgets.get("src_path")
+
 # Add src to path
-sys.path.insert(0, '/Workspace/path/to/databricks_pipeline_debugger/src')
+sys.path.insert(0, src_path)
 
 # Load configuration
-config_path = "/Workspace/path/to/databricks_pipeline_debugger/config/pipelines_config.yaml"
-
 with open(config_path, "r") as f:
     config = yaml.safe_load(f)
 
 print("Configuration loaded successfully!")
 print(f"Monitoring {len(config['pipelines'])} pipeline(s)")
+print(f"Solutions will be saved to: {solutions_path}")
 
 # COMMAND ----------
 
@@ -84,10 +93,11 @@ debugger = LLMDebugger(
 )
 
 # Initialize solution saver
-output_config = config["output"]
-saver = SolutionSaver(base_path=output_config["solutions_path"])
+# Use widget value for solutions path (overrides config file)
+saver = SolutionSaver(base_path=solutions_path)
 
 print("✓ All components initialized successfully!")
+print(f"  Solutions folder: {solutions_path}")
 
 # COMMAND ----------
 

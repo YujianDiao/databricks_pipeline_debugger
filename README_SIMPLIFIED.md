@@ -127,10 +127,18 @@ Upload the following to your Databricks workspace:
 
 Open `notebooks/pipeline_debugger.py` in Databricks and:
 
-1. Update paths in the configuration section
-2. Update secret scope names
+1. **Configure using widgets** (at the top of the notebook):
+   - **Solutions Folder Path**: Where to save results (default: `/dbfs/pipeline_debugger/solutions`)
+   - **Config File Path**: Path to your `pipelines_config.yaml`
+   - **Source Code Path**: Path to your `src` folder
+
+   You can change these values through the UI widgets without editing code!
+
+2. Update secret scope names in the code (if you used a different scope name)
 3. Run all cells manually, or
 4. Schedule the notebook to run automatically
+
+**Note**: The solutions folder path is now a user-configurable widget, so you can easily change where debugging results are saved without editing any code.
 
 ## Features
 
@@ -211,6 +219,37 @@ monitoring:
   lookback_hours: 24                # How far back to look
   max_runs_per_check: 10            # Max runs to debug per check
 ```
+
+### Notebook Widget Configuration
+
+The notebook uses Databricks widgets for easy configuration without code changes:
+
+**Available Widgets:**
+
+| Widget Name | Description | Default Value |
+|-------------|-------------|---------------|
+| `solutions_path` | Root folder for saving debugging results | `/dbfs/pipeline_debugger/solutions` |
+| `config_path` | Path to pipelines_config.yaml | `/Workspace/path/to/config/pipelines_config.yaml` |
+| `src_path` | Path to source code folder | `/Workspace/path/to/src` |
+
+**How to use:**
+1. Open the notebook in Databricks
+2. Widgets appear at the top of the notebook
+3. Click on any widget to change its value
+4. Changes apply immediately when you run the notebook
+
+**Example: Change Solutions Folder**
+```python
+# Widget will show at top of notebook
+# Just click and type your custom path
+solutions_path = "/dbfs/custom/location/my_solutions"
+```
+
+**For Scheduled Jobs:**
+When scheduling the notebook, you can set widget values in the job configuration:
+- Go to Job Settings → Parameters
+- Add key-value pairs for each widget
+- Example: `solutions_path` = `/dbfs/production/pipeline_solutions`
 
 ## Usage Examples
 

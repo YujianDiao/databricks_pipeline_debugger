@@ -123,22 +123,36 @@ databricks secrets put --scope pipeline-debugger --key openai-api-key
 4. Click "Generate new token"
 5. Copy the token (you won't see it again!)
 
-## Step 4: Update Notebook Paths (1 minute)
+## Step 4: Configure Notebook (1 minute)
 
-Open `notebooks/pipeline_debugger.py` and update these paths:
+Open `notebooks/pipeline_debugger.py` in Databricks. You'll see configurable widgets at the top:
+
+**Widget Parameters:**
+- **Solutions Folder Path**: Where to save debugging results (default: `/dbfs/pipeline_debugger/solutions`)
+- **Config File Path**: Path to your `pipelines_config.yaml` file
+- **Source Code Path**: Path to your `src` folder
+
+**Two ways to configure:**
+
+### Option A: Use Widgets (Recommended - No Code Changes!)
+1. Open the notebook
+2. Click on the widget fields at the top
+3. Update the paths:
+   - Config File Path: `/Workspace/Users/your.email@company.com/pipeline_debugger/config/pipelines_config.yaml`
+   - Source Code Path: `/Workspace/Users/your.email@company.com/pipeline_debugger/src`
+   - Solutions Folder Path: `/dbfs/pipeline_debugger/solutions` (or your preferred location)
+
+### Option B: Edit Widget Defaults (If using scheduled jobs)
+Update the default values in the notebook code:
 
 ```python
-# COMMAND ----------
+dbutils.widgets.text("solutions_path", "/dbfs/pipeline_debugger/solutions", "Solutions Folder Path")
+dbutils.widgets.text("config_path", "/Workspace/Users/your.email@company.com/pipeline_debugger/config/pipelines_config.yaml", "Config File Path")
+dbutils.widgets.text("src_path", "/Workspace/Users/your.email@company.com/pipeline_debugger/src", "Source Code Path")
+```
 
-# Update this path to your config location
-config_path = "/Workspace/Users/your.email@company.com/pipeline_debugger/config/pipelines_config.yaml"
-
-# Update this to match your code location
-sys.path.insert(0, '/Workspace/Users/your.email@company.com/pipeline_debugger/src')
-
-# COMMAND ----------
-
-# Update secret scope if you used a different name
+Also update the secret scope if you used a different name (around line 75):
+```python
 token = dbutils.secrets.get(scope="pipeline-debugger", key="databricks-token")
 api_key = dbutils.secrets.get(scope="pipeline-debugger", key="openai-api-key")
 ```
@@ -147,7 +161,8 @@ api_key = dbutils.secrets.get(scope="pipeline-debugger", key="openai-api-key")
 
 1. Open `notebooks/pipeline_debugger.py` in Databricks
 2. Attach to a cluster
-3. Click "Run All"
+3. Configure widgets (if needed)
+4. Click "Run All"
 
 The notebook will:
 - Check all configured pipelines for failures
