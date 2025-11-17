@@ -9,9 +9,23 @@ This simplified version:
 - ✅ Monitors job runs specified in a YAML configuration file
 - ✅ Automatically debugs failures using LLM (OpenAI, Anthropic, or Databricks)
 - ✅ Saves proposed solutions as code files in organized folders
+- ✅ **Modular architecture** for easy customization and testing
 - ❌ No Jira integration
 - ❌ No GitLab integration
 - ❌ No complex orchestration
+
+## Available Notebooks
+
+### 1. Modular Version (Recommended) - `pipeline_debugger_modular.py`
+- **Clean, maintainable code**: Separated into reusable modules
+- **Easy to customize**: Extend or replace individual modules
+- **Better for production**: Clear separation of concerns
+- **Easier to test**: Each module can be tested independently
+
+### 2. Original Version - `pipeline_debugger.py`
+- **All-in-one**: Complete code in single notebook
+- **Quick start**: No module dependencies to understand
+- **Works as-is**: Good for simple use cases
 
 ## Architecture
 
@@ -64,6 +78,21 @@ This simplified version:
 │  - Implementation Guide │
 └─────────────────────────┘
 ```
+
+## Modular Structure
+
+The debugger is organized into clean, reusable modules:
+
+| Module | Description | Key Functions |
+|--------|-------------|---------------|
+| **config_loader.py** | Configuration management | Widget setup, config loading, component initialization |
+| **pipeline_monitor.py** | Monitoring orchestration | Check pipelines, debug runs, coordinate workflow |
+| **display_utils.py** | Results visualization | Format tables, display results, send notifications |
+| **databricks_monitor.py** | Databricks API client | Get runs, fetch logs, extract errors |
+| **llm_debugger.py** | LLM integration | Analyze failures, generate solutions |
+| **solution_saver.py** | Solution persistence | Save code files, create reports, organize output |
+
+**For detailed module documentation**, see [docs/MODULE_ARCHITECTURE.md](docs/MODULE_ARCHITECTURE.md)
 
 ## Quick Start
 
