@@ -2,6 +2,8 @@
 
 The Databricks Pipeline Debugger uses a modular architecture for better maintainability, testability, and flexibility.
 
+> **✨ Authentication Update**: When running in a Databricks notebook, **no Databricks token is required**! The `DatabricksMonitor` module automatically uses the notebook's authentication context via the Databricks SDK.
+
 ## Architecture Overview
 
 ```
@@ -57,9 +59,11 @@ The Databricks Pipeline Debugger uses a modular architecture for better maintain
 **Key Functions**:
 - `setup_widgets()` - Creates Databricks widgets for user configuration
 - `load_config()` - Loads pipeline configuration from YAML
-- `get_secrets()` - Retrieves credentials from Databricks secrets
+- `get_secrets()` - Retrieves credentials from Databricks secrets (optional)
 - `initialize_components()` - Creates monitor, debugger, and saver instances
 - `print_summary()` - Displays configuration summary
+
+**Note**: When running in a Databricks notebook, only the LLM API key is required. Databricks authentication uses the notebook context automatically.
 
 **Usage**:
 ```python
@@ -68,7 +72,12 @@ from notebook.config_loader import NotebookConfig
 nb_config = NotebookConfig(dbutils)
 nb_config.setup_widgets()
 config = nb_config.load_config()
-monitor, debugger, saver = nb_config.initialize_components(token, api_key)
+
+# Note: When running in notebook, databricks_token is not needed!
+monitor, debugger, saver = nb_config.initialize_components(
+    databricks_token=None,  # Uses notebook context
+    llm_api_key=api_key
+)
 ```
 
 #### 2. `pipeline_monitor.py` - PipelineMonitorOrchestrator
@@ -123,7 +132,9 @@ notifier.send_notification(results)
 
 #### 4. `databricks_monitor.py` - DatabricksMonitor
 
-**Purpose**: Interacts with Databricks REST API to monitor jobs.
+**Purpose**: Interacts with Databricks SDK to monitor jobs.
+
+**Authentication**: When running in a Databricks notebook, **no token is needed**! The SDK automatically uses the notebook's authentication context.
 
 **Key Methods**:
 - `get_job_runs()` - Retrieves recent job runs
@@ -137,8 +148,12 @@ notifier.send_notification(results)
 ```python
 from notebook.databricks_monitor import DatabricksMonitor
 
-monitor = DatabricksMonitor(workspace_url, token)
+# In notebook - no token needed!
+monitor = DatabricksMonitor()  # Uses notebook context
 failed_runs = monitor.get_job_runs(job_id, only_failed=True)
+
+# Outside notebook - explicit credentials
+monitor = DatabricksMonitor(workspace_url, token)
 ```
 
 #### 5. `llm_debugger.py` - LLMDebugger
@@ -213,7 +228,7 @@ NotificationHelper
     └── Uses: ResultsDisplay
 
 DatabricksMonitor
-    └── Uses: requests
+    └── Uses: databricks-sdk
 
 LLMDebugger
     └── Uses: openai, anthropic
@@ -233,7 +248,11 @@ SolutionSaver
 ### 2. Easier Testing
 Each module can be tested independently:
 ```python
-# Test monitor
+# Test monitor (in notebook context)
+monitor = DatabricksMonitor()  # No token needed!
+assert monitor.get_job_runs(123) is not None
+
+# Test monitor (outside notebook)
 monitor = DatabricksMonitor(test_url, test_token)
 assert monitor.get_job_runs(123) is not None
 
@@ -266,8 +285,8 @@ saver = CustomSolutionSaver(base_path="/dbfs/solutions")
 ### 5. Reusability
 Modules can be used in different contexts:
 ```python
-# Use monitor standalone for custom monitoring
-monitor = DatabricksMonitor(workspace_url, token)
+# Use monitor standalone for custom monitoring (in notebook)
+monitor = DatabricksMonitor()  # No credentials needed!
 for job_id in my_critical_jobs:
     runs = monitor.get_job_runs(job_id, only_failed=True)
     if runs:

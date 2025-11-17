@@ -27,7 +27,7 @@
 # COMMAND ----------
 
 # Install required packages
-%pip install openai pyyaml requests anthropic
+%pip install databricks-sdk openai pyyaml anthropic
 
 # COMMAND ----------
 
@@ -62,24 +62,46 @@ nb_config.print_summary()
 # MAGIC ## 3. Initialize Components
 # MAGIC
 # MAGIC Initialize monitor, debugger, and saver
+# MAGIC
+# MAGIC **Note**: When running in a Databricks notebook, no Databricks token is needed!
+# MAGIC The monitor automatically uses the notebook's authentication context.
 
 # COMMAND ----------
 
-# Get secrets (update scope name if different)
-databricks_token, llm_api_key = nb_config.get_secrets(
+# Get LLM API key from secrets
+# Note: Databricks token is NOT needed when running in notebook
+_, llm_api_key = nb_config.get_secrets(
     scope="pipeline-debugger",
-    databricks_token_key="databricks-token",
-    llm_api_key="openai-api-key"
+    llm_api_key="openai-api-key",
+    required=False  # Won't fail if secret scope doesn't exist
 )
 
+# If secrets not available, you can set the API key directly here
+if not llm_api_key:
+    # Option 1: Set directly (not recommended for production)
+    # llm_api_key = "your-api-key-here"
+
+    # Option 2: Get from environment variable
+    import os
+    llm_api_key = os.getenv("OPENAI_API_KEY") or os.getenv("ANTHROPIC_API_KEY")
+
+    if not llm_api_key:
+        raise ValueError(
+            "LLM API key not found. Please either:\n"
+            "1. Set up secret scope 'pipeline-debugger' with key 'openai-api-key', or\n"
+            "2. Set environment variable OPENAI_API_KEY or ANTHROPIC_API_KEY"
+        )
+
 # Initialize components
+# databricks_token=None uses notebook context for authentication
 monitor, debugger, saver = nb_config.initialize_components(
-    databricks_token=databricks_token,
+    databricks_token=None,  # Not needed in notebook!
     llm_api_key=llm_api_key
 )
 
 print("✓ All components initialized successfully!")
 print(f"  Solutions folder: {nb_config.solutions_path}")
+print(f"  Using notebook context for Databricks authentication")
 
 # COMMAND ----------
 
