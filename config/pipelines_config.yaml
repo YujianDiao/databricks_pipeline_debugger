@@ -1,0 +1,111 @@
+# ===================================
+# Pipeline Monitoring Configuration
+# ===================================
+# This file specifies which Databricks pipelines/jobs to monitor for failures
+# The debugger will automatically analyze and propose solutions when jobs fail
+
+# Databricks workspace configuration
+databricks:
+  workspace_url: "https://your-workspace.cloud.databricks.com"
+  # Token should be set via environment variable: DATABRICKS_TOKEN
+  # Or configured in Databricks secrets for notebook usage
+
+# LLM Configuration
+llm:
+  provider: "openai"  # openai, anthropic, or databricks
+  model: "gpt-4-turbo"  # gpt-4-turbo, claude-3-opus-20240229, etc.
+  temperature: 0.2
+  max_tokens: 4000
+  # API key should be set via environment variable or Databricks secret
+
+# Solution output configuration
+output:
+  # Where to save proposed solution files
+  solutions_path: "/dbfs/pipeline_debugger/solutions"
+  # Save format: folder per run with timestamp
+  include_timestamp: true
+  # Save analysis reports
+  save_reports: true
+
+# Monitoring configuration
+monitoring:
+  # How often to check for failed runs (in minutes)
+  check_interval_minutes: 5
+  # How far back to look for failed runs (in hours)
+  lookback_hours: 24
+  # Maximum number of runs to analyze per check
+  max_runs_per_check: 10
+
+# Pipelines to monitor
+# Add all pipelines/jobs you want to monitor for failures
+pipelines:
+  # Example 1: Data ingestion pipeline
+  - name: "daily_data_ingestion"
+    job_id: 123456789  # Databricks job ID
+    description: "Daily data ingestion from external sources"
+    priority: "high"
+    # Optional: specific parameters for this pipeline
+    debug_config:
+      max_log_lines: 5000
+      include_cluster_metrics: true
+      analyze_historical_runs: 5
+
+  # Example 2: ETL pipeline
+  - name: "customer_etl_pipeline"
+    job_id: 987654321
+    description: "Customer data ETL and transformation"
+    priority: "medium"
+    debug_config:
+      max_log_lines: 3000
+      include_cluster_metrics: false
+      analyze_historical_runs: 3
+
+  # Example 3: ML model training pipeline
+  - name: "ml_model_training"
+    job_id: 555666777
+    description: "ML model training and evaluation pipeline"
+    priority: "high"
+    debug_config:
+      max_log_lines: 10000
+      include_cluster_metrics: true
+      analyze_historical_runs: 10
+      # ML-specific debugging
+      check_data_quality: true
+      analyze_feature_distributions: true
+
+  # Example 4: Reporting pipeline
+  - name: "weekly_reports"
+    job_id: 111222333
+    description: "Weekly business reports generation"
+    priority: "low"
+    debug_config:
+      max_log_lines: 2000
+      include_cluster_metrics: false
+      analyze_historical_runs: 2
+
+# Notification settings (optional)
+notifications:
+  enabled: false  # Set to true to enable notifications
+  # Supported channels: email, slack, pagerduty
+  channels:
+    - email
+  email:
+    recipients:
+      - "data-team@company.com"
+      - "on-call@company.com"
+  slack:
+    webhook_url: ""  # Set via environment variable
+    channel: "#pipeline-alerts"
+
+# Advanced debugging options
+advanced:
+  # Enable automatic solution validation
+  validate_solutions: true
+  # Include code snippets from pipeline source
+  include_source_code: true
+  # Maximum source code context to include (lines)
+  max_source_context_lines: 200
+  # Enable root cause analysis using historical patterns
+  pattern_matching: true
+  # Save intermediate analysis steps
+  save_debug_logs: true

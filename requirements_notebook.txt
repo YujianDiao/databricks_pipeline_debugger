@@ -1,0 +1,16 @@
+# Requirements for Databricks Notebook Pipeline Debugger
+# Simplified version - minimal dependencies
+
+# LLM Providers
+openai>=1.0.0              # OpenAI GPT models
+anthropic>=0.18.0          # Anthropic Claude models (optional)
+
+# Data & Config
+pyyaml>=6.0                # YAML configuration parsing
+requests>=2.31.0           # HTTP requests for Databricks API
+
+# Utilities
+python-dateutil>=2.8.2     # Date/time handling
+
+# Optional - for enhanced functionality
+pandas>=1.5.0              # Data display (already in Databricks)
