@@ -2,6 +2,8 @@
 
 Get started with the simplified Databricks notebook pipeline debugger in 10 minutes.
 
+> **✨ IMPORTANT**: When running in a Databricks notebook, **no Databricks token is needed**! The notebook uses your workspace's implicit authentication. You only need an LLM API key.
+
 ## Prerequisites
 
 - Databricks workspace (any tier)

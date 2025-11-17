@@ -2,6 +2,8 @@
 
 A lightweight, LLM-powered pipeline debugger that runs as a Databricks notebook. Automatically monitors pipeline failures, analyzes root causes, and proposes solutions with code files.
 
+> **✨ NEW**: When running in a Databricks notebook, **no Databricks token is required**! The PoC automatically uses your notebook's authentication context. You only need an LLM API key to get started.
+
 ## Overview
 
 This simplified version:
