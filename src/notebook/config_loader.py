@@ -6,7 +6,7 @@ Handles widget creation, configuration loading, and initialization.
 import os
 import yaml
 import sys
-from typing import Dict, Any, Tuple
+from typing import Dict, Any, Tuple, Optional
 
 
 class NotebookConfig:
@@ -77,8 +77,9 @@ class NotebookConfig:
         self,
         scope: str = "pipeline-debugger",
         databricks_token_key: str = "databricks-token",
-        llm_api_key: str = "openai-api-key"
-    ) -> Tuple[str, str]:
+        llm_api_key: str = "openai-api-key",
+        required: bool = False
+    ) -> Tuple[Optional[str], Optional[str]]:
         """
         Retrieve secrets from Databricks secret scope.
 
@@ -86,29 +87,49 @@ class NotebookConfig:
             scope: Secret scope name
             databricks_token_key: Key for Databricks token
             llm_api_key: Key for LLM API key
+            required: If True, raises error if secrets not found. If False, returns None for missing secrets.
 
         Returns:
             Tuple of (databricks_token, llm_api_key)
+
+        Note:
+            When running in a Databricks notebook, databricks_token is not needed as the
+            notebook context provides implicit authentication.
         """
-        databricks_token = self.dbutils.secrets.get(scope=scope, key=databricks_token_key)
-        llm_key = self.dbutils.secrets.get(scope=scope, key=llm_api_key)
+        try:
+            databricks_token = self.dbutils.secrets.get(scope=scope, key=databricks_token_key)
+        except Exception as e:
+            if required:
+                raise ValueError(f"Failed to get Databricks token from secret scope: {e}")
+            databricks_token = None
+
+        try:
+            llm_key = self.dbutils.secrets.get(scope=scope, key=llm_api_key)
+        except Exception as e:
+            if required:
+                raise ValueError(f"Failed to get LLM API key from secret scope: {e}")
+            llm_key = None
 
         return databricks_token, llm_key
 
     def initialize_components(
         self,
-        databricks_token: str,
-        llm_api_key: str
+        databricks_token: Optional[str] = None,
+        llm_api_key: Optional[str] = None
     ) -> Tuple[Any, Any, Any]:
         """
         Initialize monitor, debugger, and saver components.
 
         Args:
-            databricks_token: Databricks API token
-            llm_api_key: LLM provider API key
+            databricks_token: Databricks API token (optional when running in notebook)
+            llm_api_key: LLM provider API key (required)
 
         Returns:
             Tuple of (monitor, debugger, saver)
+
+        Note:
+            When running in a Databricks notebook, databricks_token can be None
+            as the monitor will use notebook context for authentication.
         """
         from notebook.databricks_monitor import DatabricksMonitor
         from notebook.llm_debugger import LLMDebugger
@@ -118,13 +139,17 @@ class NotebookConfig:
             raise ValueError("Configuration not loaded. Call load_config() first.")
 
         # Initialize Databricks monitor
-        workspace_url = self.config["databricks"]["workspace_url"]
+        # When token is None, monitor will use notebook context for auth
+        workspace_url = self.config.get("databricks", {}).get("workspace_url")
         monitor = DatabricksMonitor(
             workspace_url=workspace_url,
             token=databricks_token
         )
 
         # Initialize LLM debugger
+        if not llm_api_key:
+            raise ValueError("LLM API key is required")
+
         llm_config = self.config["llm"]
         debugger = LLMDebugger(
             provider=llm_config["provider"],

@@ -122,17 +122,19 @@ pipelines:
 
 ### 2. Set Up Secrets
 
-Create a Databricks secret scope and add your credentials:
+**Important Note**: When running the PoC in a Databricks notebook, you **do NOT need a Databricks token**! The notebook automatically uses the workspace's authentication context.
+
+You only need to set up the LLM API key:
 
 ```bash
 # Create secret scope (if not exists)
 databricks secrets create-scope --scope pipeline-debugger
 
-# Add Databricks token
-databricks secrets put --scope pipeline-debugger --key databricks-token
-
-# Add LLM API key
+# Add LLM API key (REQUIRED)
 databricks secrets put --scope pipeline-debugger --key openai-api-key
+
+# Databricks token is NOT needed when running in notebook!
+# (Optional: only needed if running outside Databricks)
 ```
 
 ### 3. Upload Files to Databricks

@@ -78,7 +78,11 @@ pipelines:
 3. Click on your job
 4. Look at the URL: `...databricks.com/jobs/123456` → Job ID is `123456`
 
-## Step 3: Set Up Secrets (2 minutes)
+## Step 3: Set Up Secrets (1 minute)
+
+**Important Note**: When running in a Databricks notebook, you **do NOT need a Databricks token**! The notebook uses implicit authentication.
+
+You only need to set up your LLM API key:
 
 ### Create Secret Scope
 
@@ -95,33 +99,24 @@ Or use the Databricks CLI:
 databricks secrets create-scope --scope pipeline-debugger
 ```
 
-### Add Your API Keys
+### Add Your LLM API Key
 
 **Using Databricks UI:**
 1. Go to `https://your-workspace.cloud.databricks.com/#secrets/createScope`
 2. Create scope: `pipeline-debugger`
-3. Add secrets:
-   - Key: `databricks-token`, Value: Your Databricks PAT token
+3. Add secret:
    - Key: `openai-api-key`, Value: Your OpenAI API key
+   - (No Databricks token needed!)
 
 **Using CLI:**
 
 ```bash
-# Add Databricks token
-databricks secrets put --scope pipeline-debugger --key databricks-token
-# Paste your token when prompted
-
 # Add OpenAI API key
 databricks secrets put --scope pipeline-debugger --key openai-api-key
 # Paste your API key when prompted
 ```
 
-**How to create a Databricks PAT token:**
-1. Click your username (top right)
-2. Click "User Settings"
-3. Click "Access tokens" tab
-4. Click "Generate new token"
-5. Copy the token (you won't see it again!)
+**Alternative**: If you don't want to use secrets, you can set the API key as an environment variable or directly in the notebook code (see Step 4)
 
 ## Step 4: Configure Notebook (1 minute)
 
